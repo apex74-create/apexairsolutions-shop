@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>BLOCK FALL</title>
+    <style>
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      body {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        background: #05050d;
+        background-image:
+          linear-gradient(rgba(120, 120, 255, 0.045) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(120, 120, 255, 0.045) 1px, transparent 1px);
+        background-size: 24px 24px;
+        color: #e8e8ff;
+        font-family: "Courier New", Courier, monospace;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #app {
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+        touch-action: none;
+      }
+
+      /* ---------- header ---------- */
+      header { text-align: center; flex: 0 0 auto; }
+      h1 {
+        margin: 2px 0 8px;
+        font-size: clamp(26px, 7.5vw, 40px);
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: #c084fc;
+        text-shadow: 3px 3px 0 #1d4ed8, 6px 6px 0 #991b1b;
+      }
+      .hud {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        align-items: stretch;
+      }
+      .stat {
+        background: #0c0c1e;
+        border: 2px solid #2c2c55;
+        box-shadow: 3px 3px 0 #000;
+        padding: 4px 12px 5px;
+        min-width: 104px;
+      }
+      .stat .lab {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: #8f8fc0;
+      }
+      .stat .val {
+        display: block;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.15;
+        color: #ffffff;
+      }
+      #soundBtn {
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        color: #bfdbfe;
+        background: #0c0c1e;
+        border: 2px solid #2c2c55;
+        box-shadow: 3px 3px 0 #000;
+        padding: 4px 10px;
+        min-height: 38px;
+        cursor: pointer;
+      }
+      #soundBtn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+
+      /* ---------- well ---------- */
+      #wellWrap {
+        position: relative;
+        flex: 0 0 auto;
+        margin-top: 10px;
+        width: min(94vw, calc((100dvh - 288px) * 0.6667), 424px);
+        min-width: 176px;
+      }
+      #well {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        grid-template-rows: repeat(12, 1fr);
+        aspect-ratio: 8 / 12;
+        width: 100%;
+        background: #07071a;
+        border: 4px solid #3b3b6e;
+        outline: 2px solid #000;
+        box-shadow: 0 0 0 2px #10102a, 6px 6px 0 #000;
+      }
+      .cell {
+        position: relative;
+        background: #0a0a1c;
+        box-shadow: inset 0 0 0 1px #16162e;
+      }
+      .cell.colhi { background: #141433; }
+      .cell.filled {
+        background: var(--c);
+        box-shadow:
+          inset 0 4px 0 var(--cl),
+          inset 0 -4px 0 var(--cd),
+          inset 4px 0 0 rgba(255, 255, 255, 0.10),
+          inset -4px 0 0 rgba(0, 0, 0, 0.22),
+          inset 0 0 0 2px rgba(0, 0, 0, 0.5);
+      }
+      .cell.filled::after {
+        content: "";
+        position: absolute;
+        top: 16%;
+        left: 16%;
+        width: 24%;
+        height: 24%;
+        background: rgba(255, 255, 255, 0.38);
+      }
+      .cell.falling { filter: brightness(1.18); }
+      .cell.flash { animation: flashPop 0.16s steps(1) 2; }
+      @keyframes flashPop {
+        0%, 49%   { background: #ffffff; box-shadow: inset 0 4px 0 #ffffff, inset 0 -4px 0 #c9c9e8, inset 0 0 0 2px #000; }
+        50%, 100% { background: var(--c); }
+      }
+
+      /* ---------- game over overlay ---------- */
+      #overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(3, 3, 12, 0.9);
+        border: 4px solid #7f1d1d;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        text-align: center;
+        cursor: pointer;
+        z-index: 5;
+        padding: 16px;
+      }
+      #overlay[hidden] { display: none; }
+      #overlay .go {
+        font-size: clamp(30px, 9vw, 44px);
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: #f87171;
+        text-shadow: 3px 3px 0 #1d4ed8, 6px 6px 0 #000;
+      }
+      #overlay .final { font-size: 15px; letter-spacing: 1px; color: #c9c9f2; }
+      #overlay .final b { color: #fff; font-size: 22px; }
+      #overlay .again {
+        margin-top: 6px;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #05050d;
+        background: #c084fc;
+        border: 3px solid #000;
+        box-shadow: 4px 4px 0 #1d4ed8;
+        padding: 12px 18px;
+        animation: blinkHard 1s steps(1) infinite;
+      }
+      @keyframes blinkHard { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.35; } }
+
+      /* ---------- how-to + status ---------- */
+      #howto {
+        flex: 0 0 auto;
+        margin: 10px 4px 0;
+        max-width: 430px;
+        text-align: center;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: #a5a5d6;
+      }
+      #status {
+        flex: 0 0 auto;
+        margin-top: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #93c5fd;
+        min-height: 15px;
+      }
+      #status.armed { color: #f0abfc; }
+
+      /* ---------- tray ---------- */
+      #tray {
+        flex: 0 0 auto;
+        margin-top: 6px;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        width: min(94vw, 424px);
+      }
+      .slot {
+        flex: 1 1 0;
+        max-width: 132px;
+        height: 92px;
+        background: #0c0c1e;
+        border: 3px solid #2c2c55;
+        box-shadow: 4px 4px 0 #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        position: relative;
+      }
+      .slot:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
+      .slot.empty { cursor: default; }
+      .slot.empty::after {
+        content: "· · ·";
+        color: #2c2c55;
+        font-size: 14px;
+        letter-spacing: 2px;
+      }
+      .slot.sel {
+        border-color: #e879f9;
+        animation: selBlink 0.7s steps(1) infinite;
+      }
+      @keyframes selBlink {
+        0%, 55%  { box-shadow: 4px 4px 0 #000, 0 0 0 2px #e879f9; }
+        56%, 100% { box-shadow: 4px 4px 0 #000, 0 0 0 2px transparent; }
+      }
+      .mini { display: grid; gap: 0; }
+      .mini .mc { position: relative; }
+      .mini .mc.on {
+        background: var(--c);
+        box-shadow:
+          inset 0 3px 0 var(--cl),
+          inset 0 -3px 0 var(--cd),
+          inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .slot.sel, #overlay .again { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>BLOCK FALL</h1>
+        <div class="hud">
+          <div class="stat"><span class="lab">SCORE</span><span class="val" id="score">0</span></div>
+          <div class="stat"><span class="lab">LINES</span><span class="val" id="lines">0</span></div>
+          <button id="soundBtn" type="button" aria-label="Toggle sound">SOUND ON</button>
+        </div>
+      </header>
+
+      <div id="wellWrap">
+        <div id="well" role="grid" aria-label="Game well, 8 columns by 12 rows"></div>
+        <div id="overlay" hidden role="button" aria-label="Tap to restart">
+          <div class="go">GAME OVER</div>
+          <div class="final">FINAL SCORE<br /><b id="finalScore">0</b></div>
+          <div class="final" id="finalLines">LINES: 0</div>
+          <div class="again">TAP TO RESTART</div>
+        </div>
+      </div>
+
+      <p id="howto">Tap a piece, tap a column — it falls and spreads. Fill a row to clear it.</p>
+      <div id="status">TAP A PIECE TO PICK IT</div>
+
+      <div id="tray" aria-label="Piece tray"></div>
+    </div>
+
+    <script>
+      "use strict";
+
+      /* ================= constants ================= */
+      var COLS = 8;
+      var ROWS = 12;
+
+      /* Piece palette: purple, blue and red families only.
+         Each entry carries the two-tone 8-bit shading shades. */
+      var PALETTES = [
+        { base: "#7c3aed", light: "#c4b5fd", dark: "#3b1173" },  /* violet      */
+        { base: "#a21caf", light: "#f0abfc", dark: "#570b5e" },  /* magenta-purp */
+        { base: "#6d28d9", light: "#a78bfa", dark: "#2e1065" },  /* deep purple */
+        { base: "#2563eb", light: "#93c5fd", dark: "#12275e" },  /* blue        */
+        { base: "#0284c7", light: "#7dd3fc", dark: "#082f49" },  /* sky blue    */
+        { base: "#dc2626", light: "#fca5a5", dark: "#5f0f0f" },  /* red         */
+        { base: "#e11d48", light: "#fda4af", dark: "#5f0a1e" }   /* crimson     */
+      ];
+
+      /* Polyominoes, 1–5 cells, as [x, y] inside their bounding box. */
+      var SHAPES = [
+        [[0,0]],                                            /* single      */
+        [[0,0],[1,0]],                                      /* domino H    */
+        [[0,0],[0,1]],                                      /* domino V    */
+        [[0,0],[1,0],[2,0]],                                /* bar 3 H     */
+        [[0,0],[0,1],[0,2]],                                /* bar 3 V     */
+        [[0,0],[0,1],[1,1]],                                /* corner      */
+        [[0,0],[1,0],[0,1]],                                /* corner      */
+        [[0,0],[1,0],[1,1]],                                /* corner      */
+        [[1,0],[0,1],[1,1]],                                /* corner      */
+        [[0,0],[1,0],[0,1],[1,1]],                          /* square      */
+        [[0,0],[1,0],[2,0],[3,0]],                          /* bar 4 H     */
+        [[0,0],[0,1],[0,2],[0,3]],                          /* bar 4 V     */
+        [[0,0],[1,0],[2,0],[1,1]],                          /* T           */
+        [[1,0],[0,1],[1,1],[2,1]],                          /* T flipped   */
+        [[1,0],[2,0],[0,1],[1,1]],                          /* S           */
+        [[0,0],[1,0],[1,1],[2,1]],                          /* Z           */
+        [[0,0],[0,1],[0,2],[1,2]],                          /* L           */
+        [[1,0],[1,1],[1,2],[0,2]],                          /* J           */
+        [[0,0],[1,0],[2,0],[3,0],[4,0]],                    /* bar 5 H     */
+        [[0,0],[1,0],[0,1],[1,1],[0,2]],                    /* P (5)       */
+        [[1,0],[0,1],[1,1],[2,1],[1,2]]                     /* plus (5)    */
+      ];
+
+      /* ================= state ================= */
+      var grid = [];          /* grid[r][c] = palette index, or -1 */
+      var tray = [null, null, null];
+      var selected = -1;      /* tray index, or -1 */
+      var score = 0;
+      var lineCount = 0;
+      var busy = false;       /* an animation is running */
+      var over = false;
+      var fallCells = null;   /* [{x, y, pal, finalY}] while dropping */
+      var flashRows = {};     /* row index -> true while clearing */
+      var hoverCol = -1;
+
+      var wellEl = document.getElementById("well");
+      var trayEl = document.getElementById("tray");
+      var scoreEl = document.getElementById("score");
+      var linesEl = document.getElementById("lines");
+      var statusEl = document.getElementById("status");
+      var overlayEl = document.getElementById("overlay");
+      var finalScoreEl = document.getElementById("finalScore");
+      var finalLinesEl = document.getElementById("finalLines");
+      var soundBtn = document.getElementById("soundBtn");
+      var cellEls = [];
+
+      /* ================= sound (mute-safe WebAudio) ================= */
+      var actx = null;
+      var soundOn = true;
+
+      function initAudio() {
+        if (!actx) {
+          try {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) actx = new AC();
+          } catch (e) { actx = null; }
+        }
+        if (actx && actx.state === "suspended") {
+          try { actx.resume(); } catch (e) {}
+        }
+      }
+
+      function tone(freq, delay, dur, type, vol) {
+        if (!soundOn || !actx) return;
+        try {
+          var t = actx.currentTime + (delay || 0);
+          var osc = actx.createOscillator();
+          var gain = actx.createGain();
+          osc.type = type || "square";
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(vol || 0.045, t);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(gain);
+          gain.connect(actx.destination);
+          osc.start(t);
+          osc.stop(t + dur + 0.03);
+        } catch (e) {}
+      }
+
+      function sfxSelect() { tone(720, 0, 0.05, "square", 0.035); }
+      function sfxPlace() {
+        tone(170, 0, 0.07, "square", 0.06);
+        tone(320, 0.055, 0.06, "square", 0.045);
+      }
+      function sfxClear(n) {
+        var notes = [523, 659, 784, 1047, 1319];
+        var i;
+        for (i = 0; i < Math.min(3 + n, 5); i++) tone(notes[i], i * 0.06, 0.09, "square", 0.05);
+      }
+      function sfxOver() {
+        var notes = [392, 311, 262, 175];
+        var i;
+        for (i = 0; i < notes.length; i++) tone(notes[i], i * 0.13, 0.15, "triangle", 0.07);
+      }
+
+      soundBtn.addEventListener("click", function () {
+        initAudio();
+        soundOn = !soundOn;
+        soundBtn.textContent = soundOn ? "SOUND ON" : "SOUND OFF";
+        if (soundOn) sfxSelect();
+      });
+
+      /* ================= pieces ================= */
+      function makePiece() {
+        var cells = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+        var w = 0, h = 0, i;
+        for (i = 0; i < cells.length; i++) {
+          if (cells[i][0] + 1 > w) w = cells[i][0] + 1;
+          if (cells[i][1] + 1 > h) h = cells[i][1] + 1;
+        }
+        return {
+          cells: cells,
+          w: w,
+          h: h,
+          pal: Math.floor(Math.random() * PALETTES.length)
+        };
+      }
+
+      function refillTray() {
+        tray = [makePiece(), makePiece(), makePiece()];
+        selected = -1;
+      }
+
+      /* ================= rendering ================= */
+      function buildWell() {
+        var i, d;
+        wellEl.innerHTML = "";
+        cellEls = [];
+        for (i = 0; i < COLS * ROWS; i++) {
+          d = document.createElement("div");
+          d.className = "cell";
+          d.dataset.idx = i;
+          wellEl.appendChild(d);
+          cellEls.push(d);
+        }
+      }
+
+      function paintCell(el, pal, extra) {
+        var p = PALETTES[pal];
+        el.className = "cell filled" + (extra ? " " + extra : "");
+        el.style.setProperty("--c", p.base);
+        el.style.setProperty("--cl", p.light);
+        el.style.setProperty("--cd", p.dark);
+      }
+
+      function render() {
+        var fallMap = {};
+        var i, r, c, idx;
+        if (fallCells) {
+          for (i = 0; i < fallCells.length; i++) {
+            if (fallCells[i].y >= 0 && fallCells[i].y < ROWS) {
+              fallMap[fallCells[i].y * COLS + fallCells[i].x] = fallCells[i];
+            }
+          }
+        }
+        for (r = 0; r < ROWS; r++) {
+          for (c = 0; c < COLS; c++) {
+            idx = r * COLS + c;
+            var el = cellEls[idx];
+            if (fallMap[idx]) {
+              paintCell(el, fallMap[idx].pal, "falling");
+            } else if (grid[r][c] >= 0) {
+              paintCell(el, grid[r][c], flashRows[r] ? "flash" : "");
+            } else {
+              el.className = "cell" + (selected >= 0 && c === hoverCol ? " colhi" : "");
+              el.style.removeProperty("--c");
+              el.style.removeProperty("--cl");
+              el.style.removeProperty("--cd");
+            }
+          }
+        }
+        scoreEl.textContent = score;
+        linesEl.textContent = lineCount;
+      }
+
+      function renderTray() {
+        trayEl.innerHTML = "";
+        var i, slot, piece, mini, px, r, c, cell, key;
+        for (i = 0; i < 3; i++) {
+          slot = document.createElement("div");
+          piece = tray[i];
+          slot.className = "slot" + (piece ? "" : " empty") + (selected === i ? " sel" : "");
+          slot.dataset.slot = i;
+          slot.setAttribute("role", "button");
+          slot.setAttribute("aria-label", piece ? "Tray piece " + (i + 1) : "Empty tray slot");
+          if (piece) {
+            var maxDim = Math.max(piece.w, piece.h);
+            px = Math.max(10, Math.floor(54 / maxDim));
+            mini = document.createElement("div");
+            mini.className = "mini";
+            mini.style.gridTemplateColumns = "repeat(" + piece.w + ", " + px + "px)";
+            mini.style.gridTemplateRows = "repeat(" + piece.h + ", " + px + "px)";
+            var filled = {};
+            for (var k = 0; k < piece.cells.length; k++) {
+              filled[piece.cells[k][1] * piece.w + piece.cells[k][0]] = true;
+            }
+            var p = PALETTES[piece.pal];
+            for (r = 0; r < piece.h; r++) {
+              for (c = 0; c < piece.w; c++) {
+                cell = document.createElement("div");
+                key = r * piece.w + c;
+                cell.className = "mc" + (filled[key] ? " on" : "");
+                if (filled[key]) {
+                  cell.style.setProperty("--c", p.base);
+                  cell.style.setProperty("--cl", p.light);
+                  cell.style.setProperty("--cd", p.dark);
+                }
+                mini.appendChild(cell);
+              }
+            }
+            slot.appendChild(mini);
+          }
+          trayEl.appendChild(slot);
+        }
+      }
+
+      function setStatus(text, armed) {
+        statusEl.textContent = text;
+        statusEl.className = armed ? "armed" : "";
+        statusEl.id = "status";
+      }
+
+      /* ================= game flow ================= */
+      function resetGame() {
+        var r, c;
+        grid = [];
+        for (r = 0; r < ROWS; r++) {
+          grid.push([]);
+          for (c = 0; c < COLS; c++) grid[r].push(-1);
+        }
+        score = 0;
+        lineCount = 0;
+        busy = false;
+        over = false;
+        fallCells = null;
+        flashRows = {};
+        hoverCol = -1;
+        refillTray();
+        overlayEl.hidden = true;
+        setStatus("TAP A PIECE TO PICK IT", false);
+        render();
+        renderTray();
+      }
+
+      function canOccupy(cells, offY) {
+        var i, r;
+        for (i = 0; i < cells.length; i++) {
+          r = offY + cells[i][1];
+          if (r >= ROWS) return false;
+          if (r >= 0 && grid[r][cells[i][0]] >= 0) return false;
+        }
+        return true;
+      }
+
+      function dropAt(col) {
+        if (busy || over || selected < 0) return;
+        var piece = tray[selected];
+        if (!piece) return;
+
+        /* Centre the piece on the tapped column, clamped inside the well. */
+        var left = col - Math.floor(piece.w / 2);
+        if (left < 0) left = 0;
+        if (left > COLS - piece.w) left = COLS - piece.w;
+
+        var absCells = [];
+        var i;
+        for (i = 0; i < piece.cells.length; i++) {
+          absCells.push([left + piece.cells[i][0], piece.cells[i][1]]);
+        }
+
+        tray[selected] = null;
+        selected = -1;
+        renderTray();
+        busy = true;
+        setStatus("FALLING…", false);
+
+        var offY = -piece.h;
+        fallCells = [];
+        for (i = 0; i < absCells.length; i++) {
+          fallCells.push({ x: absCells[i][0], y: offY + absCells[i][1], pal: piece.pal, finalY: 0 });
+        }
+        render();
+
+        /* Phase 1: rigid Tetris-style fall. */
+        var fallTimer = setInterval(function () {
+          if (canOccupy(absCells, offY + 1)) {
+            offY++;
+            for (var j = 0; j < fallCells.length; j++) fallCells[j].y++;
+            render();
+          } else {
+            clearInterval(fallTimer);
+            onLanded(absCells);
+          }
+        }, 42);
+      }
+
+      function onLanded(absCells) {
+        var i;
+        /* Game over: the piece could not fully enter the well. */
+        for (i = 0; i < fallCells.length; i++) {
+          if (fallCells[i].y < 0) { gameOver(); return; }
+        }
+
+        /* Phase 2: the spread. Work out where each cell ends up when it
+           settles on its own — bottom-most cells first, so cells in the
+           same column stack on each other and on the terrain. */
+        var occupied = [];
+        var r, c;
+        for (r = 0; r < ROWS; r++) {
+          occupied.push([]);
+          for (c = 0; c < COLS; c++) occupied[r].push(grid[r][c] >= 0);
+        }
+        var order = fallCells.slice().sort(function (a, b) { return b.y - a.y; });
+        for (i = 0; i < order.length; i++) {
+          var cell = order[i];
+          var y = cell.y;
+          while (y + 1 < ROWS && !occupied[y + 1][cell.x]) y++;
+          cell.finalY = y;
+          occupied[y][cell.x] = true;
+        }
+
+        var needsSettle = false;
+        for (i = 0; i < fallCells.length; i++) {
+          if (fallCells[i].finalY !== fallCells[i].y) needsSettle = true;
+        }
+        if (!needsSettle) { lockPiece(); return; }
+
+        setStatus("SPREADING…", false);
+        var settleTimer = setInterval(function () {
+          var moved = false;
+          for (var j = 0; j < fallCells.length; j++) {
+            if (fallCells[j].y < fallCells[j].finalY) { fallCells[j].y++; moved = true; }
+          }
+          render();
+          if (!moved) {
+            clearInterval(settleTimer);
+            lockPiece();
+          }
+        }, 72);
+      }
+
+      function lockPiece() {
+        var i;
+        for (i = 0; i < fallCells.length; i++) {
+          grid[fallCells[i].y][fallCells[i].x] = fallCells[i].pal;
+        }
+        score += fallCells.length * 10;
+        fallCells = null;
+        sfxPlace();
+        render();
+
+        /* Full rows? */
+        var full = [];
+        var r, c, isFull;
+        for (r = 0; r < ROWS; r++) {
+          isFull = true;
+          for (c = 0; c < COLS; c++) if (grid[r][c] < 0) { isFull = false; break; }
+          if (isFull) full.push(r);
+        }
+        if (full.length === 0) { endTurn(); return; }
+
+        flashRows = {};
+        for (i = 0; i < full.length; i++) flashRows[full[i]] = true;
+        render();
+        sfxClear(full.length);
+
+        setTimeout(function () {
+          var n = full.length;
+          /* Multi-row bonus: 100, 300, 600, 1000, 1500… */
+          score += 100 * n * (n + 1) / 2;
+          lineCount += n;
+          var kept = [];
+          for (var rr = 0; rr < ROWS; rr++) if (!flashRows[rr]) kept.push(grid[rr]);
+          while (kept.length < ROWS) {
+            var empty = [];
+            for (var cc = 0; cc < COLS; cc++) empty.push(-1);
+            kept.unshift(empty);
+          }
+          grid = kept;
+          flashRows = {};
+          render();
+          endTurn();
+        }, 360);
+      }
+
+      function endTurn() {
+        busy = false;
+        if (!tray[0] && !tray[1] && !tray[2]) refillTray();
+        renderTray();
+        setStatus("TAP A PIECE TO PICK IT", false);
+        render();
+      }
+
+      function gameOver() {
+        over = true;
+        busy = false;
+        render();
+        sfxOver();
+        setTimeout(function () {
+          finalScoreEl.textContent = score;
+          finalLinesEl.textContent = "LINES: " + lineCount;
+          overlayEl.hidden = false;
+          setStatus("GAME OVER", false);
+        }, 420);
+      }
+
+      /* ================= input ================= */
+      trayEl.addEventListener("click", function (ev) {
+        initAudio();
+        if (busy || over) return;
+        var slot = ev.target;
+        while (slot && !slot.classList.contains("slot")) slot = slot.parentElement;
+        if (!slot) return;
+        var idx = parseInt(slot.dataset.slot, 10);
+        if (!tray[idx]) return;
+        selected = (selected === idx) ? -1 : idx;
+        if (selected >= 0) sfxSelect();
+        renderTray();
+        render();
+        setStatus(selected >= 0 ? "NOW TAP A COLUMN TO DROP IT" : "TAP A PIECE TO PICK IT", selected >= 0);
+      });
+
+      wellEl.addEventListener("click", function (ev) {
+        initAudio();
+        if (over) { resetGame(); return; }
+        if (busy || selected < 0) return;
+        var idx = parseInt(ev.target.dataset.idx, 10);
+        if (isNaN(idx)) return;
+        dropAt(idx % COLS);
+      });
+
+      wellEl.addEventListener("pointermove", function (ev) {
+        var idx = parseInt(ev.target.dataset && ev.target.dataset.idx, 10);
+        hoverCol = isNaN(idx) ? -1 : idx % COLS;
+        if (!busy && !fallCells) render();
+      });
+      wellEl.addEventListener("pointerleave", function () {
+        hoverCol = -1;
+        if (!busy && !fallCells) render();
+      });
+
+      overlayEl.addEventListener("click", function () {
+        initAudio();
+        resetGame();
+      });
+
+      document.addEventListener("pointerdown", initAudio, false);
+      document.addEventListener("touchmove", function (ev) { ev.preventDefault(); }, { passive: false });
+      document.addEventListener("gesturestart", function (ev) { ev.preventDefault(); });
+
+      /* ================= go ================= */
+      buildWell();
+      resetGame();
+    </script>
+  </body>
+</html>
